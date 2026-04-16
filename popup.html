@@ -1,0 +1,335 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Suno Batch Creator</title>
+  <style>
+    /* ─── Reset & Base ─────────────────────────────────────────── */
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      width: 400px;
+      min-height: 500px;
+      font-family: 'Inter', 'Segoe UI', system-ui, sans-serif;
+      background: #0d0d0f;
+      color: #e8e8f0;
+      display: flex;
+      flex-direction: column;
+    }
+
+    /* ─── Header ────────────────────────────────────────────────── */
+    .header {
+      background: linear-gradient(135deg, #1a1a2e 0%, #16213e 50%, #0f3460 100%);
+      padding: 16px 20px;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      border-bottom: 1px solid rgba(99, 102, 241, 0.3);
+    }
+
+    .header-logo {
+      width: 36px;
+      height: 36px;
+      background: linear-gradient(135deg, #6366f1, #8b5cf6);
+      border-radius: 10px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 18px;
+      flex-shrink: 0;
+      box-shadow: 0 0 16px rgba(99, 102, 241, 0.4);
+    }
+
+    .header-text h1 {
+      font-size: 14px;
+      font-weight: 700;
+      letter-spacing: 0.3px;
+      color: #f0f0ff;
+    }
+
+    .header-text p {
+      font-size: 10px;
+      color: #8888aa;
+      margin-top: 1px;
+    }
+
+    /* ─── Main Content ──────────────────────────────────────────── */
+    .content {
+      padding: 16px 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      flex: 1;
+    }
+
+    /* ─── Labels ────────────────────────────────────────────────── */
+    label {
+      font-size: 11px;
+      font-weight: 600;
+      color: #9999bb;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+      margin-bottom: 6px;
+      display: block;
+    }
+
+    /* ─── Textarea ──────────────────────────────────────────────── */
+    .input-wrap {
+      position: relative;
+    }
+
+    textarea#jsonInput {
+      width: 100%;
+      height: 200px;
+      background: #131320;
+      border: 1px solid rgba(99, 102, 241, 0.2);
+      border-radius: 10px;
+      color: #d4d4f0;
+      font-size: 11.5px;
+      font-family: 'JetBrains Mono', 'Courier New', monospace;
+      padding: 12px 14px;
+      resize: vertical;
+      outline: none;
+      line-height: 1.6;
+      transition: border-color 0.2s, box-shadow 0.2s;
+    }
+
+    textarea#jsonInput:focus {
+      border-color: rgba(99, 102, 241, 0.6);
+      box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.1);
+    }
+
+    textarea#jsonInput::placeholder {
+      color: #444466;
+    }
+
+    /* ─── Upload Button ─────────────────────────────────────────── */
+    .label-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 6px;
+    }
+
+    .label-row label { margin-bottom: 0; }
+
+    #uploadBtn {
+      flex: 0 0 auto;
+      background: #1a1a2e;
+      border: 1px solid rgba(99, 102, 241, 0.3);
+      color: #8888cc;
+      font-size: 10px;
+      font-weight: 600;
+      padding: 4px 10px;
+      border-radius: 6px;
+      cursor: pointer;
+      letter-spacing: 0.3px;
+      transition: all 0.2s;
+      display: flex;
+      align-items: center;
+      gap: 5px;
+    }
+
+    #uploadBtn:hover {
+      background: rgba(99, 102, 241, 0.15);
+      border-color: rgba(99, 102, 241, 0.6);
+      color: #aaaaee;
+    }
+
+    #uploadBtn:active { transform: scale(0.96); }
+
+    /* скрытый <input type=file> — кликается программно */
+    #fileInput { display: none; }
+
+    /* группа кнопок в label-row */
+    .label-row-actions { display: flex; gap: 6px; }
+
+    /* ─── Controls ──────────────────────────────────────────────── */
+    .controls {
+      display: flex;
+      gap: 10px;
+    }
+
+    button {
+      flex: 1;
+      padding: 10px 16px;
+      border: none;
+      border-radius: 9px;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.2s ease;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      letter-spacing: 0.2px;
+    }
+
+    button:active { transform: scale(0.97); }
+
+    #startBtn {
+      background: linear-gradient(135deg, #6366f1, #8b5cf6);
+      color: #fff;
+      box-shadow: 0 4px 14px rgba(99, 102, 241, 0.35);
+    }
+
+    #startBtn:hover:not(:disabled) {
+      box-shadow: 0 6px 20px rgba(99, 102, 241, 0.5);
+      filter: brightness(1.08);
+    }
+
+    #startBtn:disabled {
+      background: #2a2a40;
+      color: #555577;
+      box-shadow: none;
+      cursor: not-allowed;
+    }
+
+    #stopBtn {
+      background: #1e1e2e;
+      color: #f87171;
+      border: 1px solid rgba(248, 113, 113, 0.3);
+      flex: 0 0 auto;
+      padding: 10px 18px;
+    }
+
+    #stopBtn:hover:not(:disabled) {
+      background: rgba(248, 113, 113, 0.1);
+      border-color: rgba(248, 113, 113, 0.6);
+    }
+
+    #stopBtn:disabled {
+      color: #44445a;
+      border-color: #222236;
+      cursor: not-allowed;
+    }
+
+    /* ─── Status Block ──────────────────────────────────────────── */
+    .status-wrap {
+      background: #131320;
+      border: 1px solid rgba(99, 102, 241, 0.15);
+      border-radius: 10px;
+      padding: 12px 14px;
+    }
+
+    .status-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 8px;
+    }
+
+    .status-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: #444460;
+      transition: background 0.3s;
+      flex-shrink: 0;
+    }
+
+    .status-dot.idle    { background: #444460; }
+    .status-dot.running { background: #6366f1; box-shadow: 0 0 8px #6366f1; animation: pulse 1.4s ease-in-out infinite; }
+    .status-dot.success { background: #22c55e; box-shadow: 0 0 8px #22c55e; }
+    .status-dot.error   { background: #f87171; box-shadow: 0 0 8px #f87171; }
+    .status-dot.cooling { background: #f59e0b; box-shadow: 0 0 8px #f59e0b; animation: pulse 1.4s ease-in-out infinite; }
+
+    @keyframes pulse {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.4; }
+    }
+
+    #status {
+      font-size: 12px;
+      color: #9999bb;
+      line-height: 1.5;
+      min-height: 36px;
+      white-space: pre-wrap;
+    }
+
+    /* ─── Progress Bar ──────────────────────────────────────────── */
+    .progress-bar-wrap {
+      background: #0d0d1a;
+      border-radius: 100px;
+      height: 4px;
+      overflow: hidden;
+      margin-top: 8px;
+    }
+
+    #progressBar {
+      height: 100%;
+      width: 0%;
+      border-radius: 100px;
+      background: linear-gradient(90deg, #6366f1, #8b5cf6);
+      transition: width 0.4s ease;
+    }
+
+    /* ─── Footer ────────────────────────────────────────────────── */
+    .footer {
+      padding: 10px 20px;
+      border-top: 1px solid rgba(255,255,255,0.05);
+      font-size: 10px;
+      color: #444460;
+      text-align: center;
+    }
+  </style>
+</head>
+<body>
+
+  <!-- Header -->
+  <div class="header">
+    <div class="header-logo">🎵</div>
+    <div class="header-text">
+      <h1>Suno Batch Creator</h1>
+      <p>Пакетная генерация песен · Manifest V3</p>
+    </div>
+  </div>
+
+  <!-- Main -->
+  <div class="content">
+
+    <div>
+      <div class="label-row">
+        <label for="jsonInput">JSON с треками</label>
+        <div class="label-row-actions">
+          <button id="formatBtn" title="Отформатировать JSON">✨ Format</button>
+          <button id="uploadBtn" title="Загрузить .json файл">📂 Файл</button>
+        </div>
+      </div>
+      <input type="file" id="fileInput" accept=".json,application/json" />
+      <div class="input-wrap">
+        <textarea id="jsonInput" placeholder='[
+  {
+    "lyrics": "Текст песни...",
+    "styles": "dark phonk, aggressive",
+    "songTitle": "Название трека"
+  }
+]'></textarea>
+      </div>
+    </div>
+
+    <div class="controls">
+      <button id="startBtn">▶ Старт</button>
+      <button id="stopBtn" disabled>⬛ Стоп</button>
+    </div>
+
+    <div class="status-wrap">
+      <div class="status-header">
+        <label style="margin-bottom:0">Статус</label>
+        <div class="status-dot idle" id="statusDot"></div>
+      </div>
+      <div id="status">Ожидание запуска...</div>
+      <div class="progress-bar-wrap" id="progressWrap" style="display:none">
+        <div id="progressBar"></div>
+      </div>
+    </div>
+
+  </div>
+
+  <div class="footer">Убедитесь, что открыта вкладка suno.com/create в Custom Mode</div>
+
+  <script src="popup.js"></script>
+</body>
+</html>

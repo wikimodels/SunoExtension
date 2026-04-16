@@ -1,0 +1,262 @@
+/**
+ * popup.js — Логика Side Panel расширения Suno Batch Creator
+ *
+ * Отвечает за:
+ * - Парсинг и валидацию JSON
+ * - Передачу задач в content.js через chrome.tabs.sendMessage
+ * - Приём обновлений статуса от content.js
+ * - Управление UI (кнопки, статус, прогресс-бар)
+ * Примечание: работает как Side Panel — не закрывается при клике мимо.
+ */
+
+// ─── Элементы UI ──────────────────────────────────────────────────────────────
+const jsonInput    = document.getElementById('jsonInput');
+const startBtn     = document.getElementById('startBtn');
+const stopBtn      = document.getElementById('stopBtn');
+const statusEl     = document.getElementById('status');
+const statusDot    = document.getElementById('statusDot');
+const progressBar  = document.getElementById('progressBar');
+const progressWrap = document.getElementById('progressWrap');
+const uploadBtn    = document.getElementById('uploadBtn');
+const formatBtn    = document.getElementById('formatBtn');
+const fileInput    = document.getElementById('fileInput');
+
+// ─── Форматирование JSON ──────────────────────────────────────────────────────
+
+/**
+ * Сворачивает реальные переносы строк внутри строковых значений обратно в \n.
+ * Работает как со стандартным JSON (с \\n), так и с display-форматом
+ * (реальные переносы внутри строк). Нужен перед JSON.parse().
+ * @param {string} text
+ * @returns {string} - валидный JSON
+ */
+function normalizeToJSON(text) {
+  let result = '';
+  let inString = false;
+  let i = 0;
+  while (i < text.length) {
+    const ch = text[i];
+    if (!inString) {
+      if (ch === '"') inString = true;
+      result += ch;
+    } else {
+      if (ch === '\\') {
+        // экранированный символ — оставляем как есть
+        result += ch + (text[++i] || '');
+      } else if (ch === '"') {
+        inString = false;
+        result += ch;
+      } else if (ch === '\n') {
+        // реальный перенос внутри строки → экранируем
+        result += '\\n';
+      } else if (ch === '\r') {
+        // \r игнорируем
+      } else {
+        result += ch;
+      }
+    }
+    i++;
+  }
+  return result;
+}
+
+/**
+ * Форматирует JSON для отображения:
+ * - красивые отступы (JSON.stringify null, 2)
+ * - \n внутри строк → реальные переносы (читаемые lyrics)
+ * Результат — НЕ валидный JSON, но human-friendly.
+ * Перед JSON.parse() используй normalizeToJSON().
+ * @param {string} raw - валидный JSON или display-формат
+ * @returns {string}
+ */
+function formatForDisplay(raw) {
+  const obj = JSON.parse(normalizeToJSON(raw));
+  const jsonStr = JSON.stringify(obj, null, 2);
+  // Заменяем \n внутри кавычек на реальные переносы
+  return jsonStr.replace(/"((?:[^"\\]|\\.)*)"/g, (match, inner) => {
+    return '"' + inner.replace(/\\n/g, '\n') + '"';
+  });
+}
+
+/** Форматирует textarea и возвращает true если успешно. */
+function formatJSON() {
+  const raw = jsonInput.value.trim();
+  if (!raw) return false;
+  try {
+    jsonInput.value = formatForDisplay(raw);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+// Кнопка "✨ Format"
+formatBtn.addEventListener('click', () => {
+  if (formatJSON()) {
+    setStatus('✨ JSON отформатирован', 'success');
+  } else {
+    setStatus('❌ Невалидный JSON — проверьте синтаксис', 'error');
+  }
+});
+
+// Автоформат при вставке (Ctrl+V)
+jsonInput.addEventListener('paste', () => {
+  setTimeout(formatJSON, 0);
+});
+
+// ─── Загрузка JSON-файла ──────────────────────────────────────────────────────
+
+uploadBtn.addEventListener('click', () => fileInput.click());
+
+fileInput.addEventListener('change', () => {
+  const file = fileInput.files[0];
+  if (!file) return;
+  fileInput.value = '';
+
+  const reader = new FileReader();
+  reader.onload = (e) => {
+    try {
+      const text = e.target.result;
+      const parsed = JSON.parse(text);
+      if (!Array.isArray(parsed) || parsed.length === 0) {
+        throw new Error('Файл должен содержать непустой массив []');
+      }
+      jsonInput.value = formatForDisplay(JSON.stringify(parsed));
+      const n = parsed.length;
+      const suffix = n === 1 ? '' : n < 5 ? 'а' : 'ов';
+      setStatus(`✅ Загружено: ${file.name} · ${n} трек${suffix}`, 'success');
+    } catch (err) {
+      setStatus(`❌ Ошибка файла: ${err.message}`, 'error');
+    }
+  };
+  reader.onerror = () => setStatus('❌ Не удалось прочитать файл', 'error');
+  reader.readAsText(file, 'UTF-8');
+});
+
+
+
+// ─── Утилиты UI ───────────────────────────────────────────────────────────────
+
+/**
+ * Обновляет текст статуса и цвет индикатора.
+ * @param {string} text    - Текст для отображения
+ * @param {'idle'|'running'|'success'|'error'|'cooling'} state - Состояние
+ */
+function setStatus(text, state = 'idle') {
+  statusEl.textContent = text;
+  statusDot.className = `status-dot ${state}`;
+}
+
+/**
+ * Обновляет прогресс-бар.
+ * @param {number} current - Текущий индекс (1-based)
+ * @param {number} total   - Общее количество
+ */
+function setProgress(current, total) {
+  if (total === 0) return;
+  const pct = Math.round((current / total) * 100);
+  progressBar.style.width = `${pct}%`;
+  progressWrap.style.display = 'block';
+}
+
+/** Сброс UI в исходное состояние */
+function resetUI() {
+  startBtn.disabled = false;
+  stopBtn.disabled = true;
+  progressWrap.style.display = 'none';
+  progressBar.style.width = '0%';
+}
+
+// ─── Логика запуска ────────────────────────────────────────────────────────────
+
+startBtn.addEventListener('click', async () => {
+  // 1. Парсинг JSON
+  // normalizeToJSON сворачивает реальные переносы обратно в \n если текст был отформатирован
+  let songs;
+  try {
+    songs = JSON.parse(normalizeToJSON(jsonInput.value.trim()));
+    if (!Array.isArray(songs) || songs.length === 0) {
+      throw new Error('JSON должен быть непустым массивом');
+    }
+  } catch (err) {
+    setStatus(`❌ Ошибка JSON: ${err.message}`, 'error');
+    return;
+  }
+
+  // 2. Находим вкладку suno.com
+  // Важно: для Side Panel используем lastFocusedWindow, а не currentWindow —
+  // потому что панель не является «текущим» окном в понимании Chrome.
+  let tab;
+  try {
+    const [activeTab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
+    if (!activeTab || !activeTab.url || !activeTab.url.includes('suno.com')) {
+      setStatus('❌ Откройте вкладку suno.com/create и попробуйте снова', 'error');
+      return;
+    }
+    tab = activeTab;
+  } catch (err) {
+    setStatus(`❌ Не удалось получить вкладку: ${err.message}`, 'error');
+    return;
+  }
+
+  // 3. Обновляем UI — запуск
+  startBtn.disabled = true;
+  stopBtn.disabled = false;
+  setStatus(`🚀 Запуск... Всего треков: ${songs.length}`, 'running');
+  setProgress(0, songs.length);
+
+  // 4. Отправляем задачу в content.js
+  try {
+    await chrome.tabs.sendMessage(tab.id, {
+      action: 'START_GENERATION',
+      songs: songs,
+    });
+  } catch (err) {
+    setStatus(`❌ Не удалось связаться со страницей: ${err.message}\nПерезагрузите вкладку suno.com и попробуйте снова.`, 'error');
+    resetUI();
+  }
+});
+
+// ─── Кнопка "Стоп" ────────────────────────────────────────────────────────────
+
+stopBtn.addEventListener('click', async () => {
+  try {
+    const [tab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
+    if (tab) {
+      await chrome.tabs.sendMessage(tab.id, { action: 'STOP_GENERATION' });
+    }
+  } catch (_) { /* вкладка могла закрыться */ }
+
+  setStatus('⏹ Остановлено пользователем', 'idle');
+  resetUI();
+});
+
+// ─── Приём сообщений от content.js ───────────────────────────────────────────
+
+chrome.runtime.onMessage.addListener((message) => {
+  switch (message.type) {
+    case 'STATUS_UPDATE':
+      setStatus(message.text, message.state || 'running');
+      break;
+
+    case 'PROGRESS_UPDATE':
+      setProgress(message.current, message.total);
+      break;
+
+    case 'GENERATION_COMPLETE':
+      setStatus('✅ Все песни отправлены на генерацию!', 'success');
+      setProgress(message.total, message.total);
+      resetUI();
+      break;
+
+    case 'GENERATION_STOPPED':
+      setStatus(`⏹ Остановлено на треке ${message.current}/${message.total}`, 'idle');
+      resetUI();
+      break;
+
+    case 'GENERATION_ERROR':
+      setStatus(`❌ Ошибка: ${message.text}`, 'error');
+      resetUI();
+      break;
+  }
+});
