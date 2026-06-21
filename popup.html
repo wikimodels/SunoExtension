@@ -108,7 +108,8 @@
     .label-row {
       display: flex;
       align-items: center;
-      justify-content: space-between;
+      justify-content: flex-start;
+      gap: 12px;
       margin-bottom: 6px;
     }
 
@@ -173,6 +174,7 @@
       background: linear-gradient(135deg, #6366f1, #8b5cf6);
       color: #fff;
       box-shadow: 0 4px 14px rgba(99, 102, 241, 0.35);
+      flex: 0 0 60%;
     }
 
     #startBtn:hover:not(:disabled) {
@@ -308,6 +310,13 @@
   }
 ]'></textarea>
       </div>
+    </div>
+
+    <div class="label-row" style="margin-bottom: 10px;">
+      <label style="cursor: pointer; text-transform: none; display: flex; align-items: center; gap: 8px; color: #d4d4f0; letter-spacing: 0;">
+        <input type="checkbox" id="fastModeCheckbox" />
+        Скоростной режим (пачки по 10)
+      </label>
     </div>
 
     <div class="controls">

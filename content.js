@@ -247,10 +247,8 @@ async function processSong(song, index, total) {
  * @param {number} index - Текущий (только завершённый) индекс (0-based)
  * @param {number} total - Общее кол-во треков
  */
-async function cooldown(index, total) {
-  const COOLDOWN_SECONDS = 30;
-
-  for (let remaining = COOLDOWN_SECONDS; remaining > 0; remaining--) {
+async function cooldown(index, total, cooldownSeconds = 30) {
+  for (let remaining = cooldownSeconds; remaining > 0; remaining--) {
     if (stopRequested) return;
     sendToPopup({
       type: 'STATUS_UPDATE',
@@ -265,7 +263,7 @@ async function cooldown(index, total) {
  * Главная функция: последовательно генерирует все треки из массива.
  * @param {Array<{lyrics: string, styles: string, songTitle: string}>} songs
  */
-async function startGeneration(songs) {
+async function startGeneration(songs, fastMode = false) {
   stopRequested = false;
   const total = songs.length;
 
@@ -288,7 +286,15 @@ async function startGeneration(songs) {
     const isLastSong = i === total - 1;
 
     if (!isLastSong) {
-      await cooldown(i, total);
+      if (fastMode) {
+        if ((i + 1) % 10 === 0) {
+          await cooldown(i, total, 30);
+        } else {
+          await cooldown(i, total, 5);
+        }
+      } else {
+        await cooldown(i, total, 30);
+      }
       if (stopRequested) {
         sendToPopup({ type: 'GENERATION_STOPPED', current: i + 1, total });
         return;
@@ -308,7 +314,7 @@ async function startGeneration(songs) {
 chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
   if (message.action === 'START_GENERATION') {
     // Запускаем асинхронно, не блокируем обработчик
-    startGeneration(message.songs);
+    startGeneration(message.songs, message.fastMode);
     sendResponse({ ok: true });
   }
 

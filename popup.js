@@ -20,6 +20,7 @@ const progressWrap = document.getElementById('progressWrap');
 const uploadBtn    = document.getElementById('uploadBtn');
 const formatBtn    = document.getElementById('formatBtn');
 const fileInput    = document.getElementById('fileInput');
+const fastModeCheckbox = document.getElementById('fastModeCheckbox');
 
 // ─── Форматирование JSON ──────────────────────────────────────────────────────
 
@@ -210,6 +211,7 @@ startBtn.addEventListener('click', async () => {
     await chrome.tabs.sendMessage(tab.id, {
       action: 'START_GENERATION',
       songs: songs,
+      fastMode: fastModeCheckbox.checked,
     });
   } catch (err) {
     setStatus(`❌ Не удалось связаться со страницей: ${err.message}\nПерезагрузите вкладку suno.com и попробуйте снова.`, 'error');
