@@ -61,6 +61,24 @@ function setReactInputValue(element, value) {
   element.dispatchEvent(new Event('change', { bubbles: true }));
 }
 
+/**
+ * Вставляет текст в Lexical Editor (contenteditable div).
+ * Lexical не использует .value — вместо этого он слушает нативные
+ * команды редактирования через beforeinput/input события.
+ * Алгоритм: фокус → выделить всё → вставить новый текст.
+ *
+ * @param {HTMLElement} element - contenteditable div с data-lexical-editor
+ * @param {string} value        - Текст для вставки (\n как разделитель строк)
+ */
+function setLexicalValue(element, value) {
+  element.focus();
+  // Выделяем весь текущий контент редактора
+  document.execCommand('selectAll', false, null);
+  // Вставляем новый текст — Lexical перехватывает это через beforeinput
+  // и обновляет своё внутреннее состояние
+  document.execCommand('insertText', false, value);
+}
+
 // ─── Поиск элементов на странице ─────────────────────────────────────────────
 // Селекторы основаны на реальном DOM suno.com (проверено апрель 2025)
 
@@ -71,11 +89,16 @@ function setReactInputValue(element, value) {
  * @returns {HTMLTextAreaElement|null}
  */
 function findLyricsField() {
-  // Приоритет 1: data-testid — стабильный атрибут, не зависит от CSS-классов
+  // Приоритет 1: Новый Lexical Editor (Suno, середина 2025)
+  // contenteditable div с data-lexical-editor="true" и aria-label="Lyrics editor"
+  const lexical = document.querySelector('div[data-lexical-editor="true"]');
+  if (lexical) return lexical;
+
+  // Приоритет 2 (fallback): старый textarea по data-testid (до обновления Suno)
   const byTestId = document.querySelector('textarea[data-testid="lyrics-textarea"]');
   if (byTestId) return byTestId;
 
-  // Fallback: ищем textarea с любым упоминанием "lyrics" в placeholder
+  // Приоритет 3: textarea по placeholder (самый общий fallback)
   return Array.from(document.querySelectorAll('textarea')).find((el) =>
     /lyrics|instrumental/i.test(el.placeholder)
   ) || null;
@@ -204,7 +227,12 @@ async function processSong(song, index, total) {
 
   // ── Заполнение Lyrics ──────────────────────────────────────────────────────
   sendToPopup({ type: 'STATUS_UPDATE', text: `✍️ ${label} — вставка текста...`, state: 'running' });
-  setReactInputValue(lyricsEl, song.lyrics || '');
+  // Определяем тип редактора: Lexical (contenteditable div) или старый textarea
+  if (lyricsEl.contentEditable === 'true') {
+    setLexicalValue(lyricsEl, song.lyrics || '');
+  } else {
+    setReactInputValue(lyricsEl, song.lyrics || '');
+  }
   await randomSleep(500, 1000);
   if (stopRequested) return false;
 

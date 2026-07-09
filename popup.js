@@ -21,6 +21,7 @@ const uploadBtn    = document.getElementById('uploadBtn');
 const formatBtn    = document.getElementById('formatBtn');
 const fileInput    = document.getElementById('fileInput');
 const fastModeCheckbox = document.getElementById('fastModeCheckbox');
+const extractBtn       = document.getElementById('extractBtn');
 
 // ─── Форматирование JSON ──────────────────────────────────────────────────────
 
@@ -167,6 +168,91 @@ function resetUI() {
   progressWrap.style.display = 'none';
   progressBar.style.width = '0%';
 }
+
+// ─── Кнопка "Extract" ────────────────────────────────────────────────────────
+
+extractBtn.addEventListener('click', async () => {
+  let tab;
+  try {
+    const [activeTab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
+    if (!activeTab || !activeTab.url || !activeTab.url.includes('suno.com')) {
+      setStatus('❌ Откройте вкладку suno.com/create', 'error');
+      return;
+    }
+    tab = activeTab;
+  } catch (err) {
+    setStatus(`❌ Не удалось получить вкладку: ${err.message}`, 'error');
+    return;
+  }
+
+  try {
+    const [result] = await chrome.scripting.executeScript({
+      target: { tabId: tab.id },
+      func: () => {
+        function findTitle() {
+          return Array.from(document.querySelectorAll('input')).find(el =>
+            /song title/i.test(el.placeholder)
+          ) || null;
+        }
+        function findStyles() {
+          const byMaxLength = document.querySelector('textarea[maxlength="1000"]');
+          if (byMaxLength) return byMaxLength;
+          return Array.from(document.querySelectorAll('input, textarea')).find(el =>
+            /style of music/i.test(el.placeholder) || /^style/i.test(el.placeholder)
+          ) || null;
+        }
+        function findLyrics() {
+          // Приоритет 1: Новый Lexical Editor (contenteditable div)
+          const lexical = document.querySelector('div[data-lexical-editor="true"]');
+          if (lexical) return lexical;
+          // Fallback: старый textarea
+          const byTestId = document.querySelector('textarea[data-testid="lyrics-textarea"]');
+          if (byTestId) return byTestId;
+          return Array.from(document.querySelectorAll('textarea')).find(el =>
+            /lyrics|instrumental/i.test(el.placeholder)
+          ) || null;
+        }
+
+        const titleEl = findTitle();
+        const stylesEl = findStyles();
+        const lyricsEl = findLyrics();
+
+        return {
+          songTitle: titleEl ? titleEl.value.trim() : '',
+          styles: stylesEl ? stylesEl.value.trim() : '',
+          // Для Lexical (contenteditable) читаем innerText, для старого textarea — .value
+          lyrics: lyricsEl
+            ? (lyricsEl.contentEditable === 'true' ? lyricsEl.innerText.trim() : lyricsEl.value.trim())
+            : ''
+        };
+      }
+    });
+
+      const raw = result.result;
+
+      const data = {
+        songTitle: (raw.songTitle || '').trim(),
+        styles:    (raw.styles || '').replace(/\s+/g, ' ').trim(),
+        lyrics:    (raw.lyrics || '').split('\n').map(l => l.trim()).join('\n').replace(/\n{3,}/g, '\n\n').trim(),
+      };
+
+      if (!data.songTitle && !data.styles && !data.lyrics) {
+        setStatus('⚠️ Поля пусты — заполните их на странице', 'error');
+        return;
+      }
+
+      const json = JSON.stringify([data], null, 2);
+    jsonInput.value = formatForDisplay(json);
+    setStatus(`✅ Извлечено: "${data.songTitle || '(без названия)'}"`, 'success');
+
+    // Auto-copy to clipboard
+    try {
+      await navigator.clipboard.writeText(json);
+    } catch (_) {}
+  } catch (err) {
+    setStatus(`❌ Ошибка извлечения: ${err.message}`, 'error');
+  }
+});
 
 // ─── Логика запуска ────────────────────────────────────────────────────────────
 

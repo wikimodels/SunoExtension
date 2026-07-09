@@ -9,8 +9,8 @@
     *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
 
     body {
-      width: 400px;
-      min-height: 500px;
+      width: 360px;
+      min-height: 450px;
       font-family: 'Inter', 'Segoe UI', system-ui, sans-serif;
       background: #0d0d0f;
       color: #e8e8f0;
@@ -81,7 +81,7 @@
 
     textarea#jsonInput {
       width: 100%;
-      height: 200px;
+      height: 180px;
       background: #131320;
       border: 1px solid rgba(99, 102, 241, 0.2);
       border-radius: 10px;
@@ -104,41 +104,49 @@
       color: #444466;
     }
 
-    /* ─── Upload Button ─────────────────────────────────────────── */
-    .label-row {
+    /* ─── Toolbar ─────────────────────────────────────────────────── */
+    .toolbar {
       display: flex;
-      align-items: center;
-      justify-content: flex-start;
-      gap: 12px;
-      margin-bottom: 6px;
+      gap: 6px;
+      margin-bottom: 8px;
     }
 
-    .label-row label { margin-bottom: 0; }
-
-    #uploadBtn {
-      flex: 0 0 auto;
+    .toolbar button {
+      flex: 1;
       background: #1a1a2e;
-      border: 1px solid rgba(99, 102, 241, 0.3);
-      color: #8888cc;
+      border: 1px solid rgba(99, 102, 241, 0.25);
+      color: #9999bb;
       font-size: 10px;
       font-weight: 600;
-      padding: 4px 10px;
+      padding: 5px 0;
       border-radius: 6px;
       cursor: pointer;
       letter-spacing: 0.3px;
       transition: all 0.2s;
       display: flex;
       align-items: center;
-      gap: 5px;
+      justify-content: center;
+      gap: 4px;
     }
 
-    #uploadBtn:hover {
-      background: rgba(99, 102, 241, 0.15);
-      border-color: rgba(99, 102, 241, 0.6);
-      color: #aaaaee;
+    .toolbar button:hover {
+      background: rgba(99, 102, 241, 0.12);
+      border-color: rgba(99, 102, 241, 0.5);
+      color: #bbbbdd;
     }
 
-    #uploadBtn:active { transform: scale(0.96); }
+    .toolbar button:active { transform: scale(0.96); }
+
+    #extractBtn {
+      border-color: rgba(34, 197, 94, 0.25);
+      color: #4ade80;
+    }
+
+    #extractBtn:hover {
+      background: rgba(34, 197, 94, 0.1);
+      border-color: rgba(34, 197, 94, 0.5);
+      color: #6ee7a0;
+    }
 
     /* скрытый <input type=file> — кликается программно */
     #fileInput { display: none; }
@@ -293,12 +301,10 @@
   <div class="content">
 
     <div>
-      <div class="label-row">
-        <label for="jsonInput">JSON с треками</label>
-        <div class="label-row-actions">
-          <button id="formatBtn" title="Отформатировать JSON">✨ Format</button>
-          <button id="uploadBtn" title="Загрузить .json файл">📂 Файл</button>
-        </div>
+      <div class="toolbar">
+        <button id="extractBtn" title="Извлечь данные из полей на странице"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><rect x="8" y="2" width="8" height="4" rx="1" ry="1"/></svg> Extract</button>
+        <button id="formatBtn" title="Отформатировать JSON"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></svg> Format</button>
+        <button id="uploadBtn" title="Загрузить .json файл"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg> File</button>
       </div>
       <input type="file" id="fileInput" accept=".json,application/json" />
       <div class="input-wrap">
@@ -312,8 +318,8 @@
       </div>
     </div>
 
-    <div class="label-row" style="margin-bottom: 10px;">
-      <label style="cursor: pointer; text-transform: none; display: flex; align-items: center; gap: 8px; color: #d4d4f0; letter-spacing: 0;">
+    <div style="margin-bottom: 8px;">
+      <label style="cursor: pointer; text-transform: none; display: flex; align-items: center; gap: 8px; color: #d4d4f0; letter-spacing: 0; font-size: 11px;">
         <input type="checkbox" id="fastModeCheckbox" />
         Скоростной режим (пачки по 10)
       </label>
