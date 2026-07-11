@@ -80,17 +80,17 @@ function setLexicalValue(element, value) {
 }
 
 // ─── Поиск элементов на странице ─────────────────────────────────────────────
-// Селекторы основаны на реальном DOM suno.com (проверено апрель 2025)
+// Селекторы основаны на реальном DOM suno.com (проверено июль 2025)
 
 /**
- * Ищет textarea для Lyrics.
- * Приоритет: data-testid="lyrics-textarea" (надёжный атрибут от команды Suno),
- * fallback — поиск по placeholder.
- * @returns {HTMLTextAreaElement|null}
+ * Ищет поле Lyrics.
+ * Приоритет 1: новый Lexical Editor (contenteditable div, Suno июль 2025+),
+ * fallback — старый textarea (до обновления Suno).
+ * @returns {HTMLElement|null} - div[data-lexical-editor] или HTMLTextAreaElement
  */
 function findLyricsField() {
-  // Приоритет 1: Новый Lexical Editor (Suno, середина 2025)
-  // contenteditable div с data-lexical-editor="true" и aria-label="Lyrics editor"
+  // Приоритет 1: Новый Lexical Editor (Suno, июль 2025+)
+  // Уникальный атрибут data-lexical-editor="true" + contenteditable
   const lexical = document.querySelector('div[data-lexical-editor="true"]');
   if (lexical) return lexical;
 
@@ -105,8 +105,35 @@ function findLyricsField() {
 }
 
 /**
+ * Ищет поле Negative Prompt («Exclude styles»), скрытое в панели «More Options».
+ * Реальный placeholder: «Exclude styles» (актуально на Suno, июль 2025).
+ * @returns {HTMLInputElement|null}
+ */
+function findNegativePromptField() {
+  return Array.from(document.querySelectorAll('input')).find((el) =>
+    /exclude styles/i.test(el.placeholder)
+  ) || null;
+}
+
+/**
+ * Раскрывает панель «More Options», если она свёрнута.
+ * Проверяет состояние по aria-expanded; кликает кнопку и ждёт 300 мс
+ * чтобы анимация завершилась до поиска вложенных полей.
+ * @returns {Promise<void>}
+ */
+async function ensureMoreOptionsOpen() {
+  const btn = Array.from(document.querySelectorAll('[role="button"]')).find((el) =>
+    /more options/i.test(el.textContent)
+  );
+  if (!btn || btn.getAttribute('aria-expanded') === 'true') return;
+  btn.click();
+  // Даём анимации раскрытия завершиться
+  await new Promise((resolve) => setTimeout(resolve, 300));
+}
+
+/**
  * Ищет поле Style.
- * Реальный DOM (апрель 2025): <textarea maxlength="1000">
+ * Реальный DOM (июль 2025): <textarea maxlength="1000">
  * Уникальный признак — maxlength="1000" (у Lyrics нет этого атрибута).
  * Placeholder содержит примеры жанров через запятую.
  * @returns {HTMLTextAreaElement|null}
@@ -189,7 +216,7 @@ async function processSong(song, index, total) {
 
   sendToPopup({ type: 'STATUS_UPDATE', text: `🎵 ${label} — поиск полей...`, state: 'running' });
 
-  // Ищем все нужные поля
+  // Ищем основные поля
   const lyricsEl  = findLyricsField();
   const styleEl   = findStyleField();
   const titleEl   = findTitleField();
@@ -223,6 +250,19 @@ async function processSong(song, index, total) {
       text: `Не удалось найти кнопку "Create".\nПроверьте, что страница полностью загружена.`,
     });
     return false;
+  }
+
+  // ── Раскрытие «More Options» и заполнение Negative Prompt ─────────────────
+  // Раскрываем панель (no-op если уже открыта или кнопка не найдена)
+  await ensureMoreOptionsOpen();
+  if (stopRequested) return false;
+
+  const negativePromptEl = findNegativePromptField();
+  if (negativePromptEl) {
+    sendToPopup({ type: 'STATUS_UPDATE', text: `🚫 ${label} — негативный промпт...`, state: 'running' });
+    setReactInputValue(negativePromptEl, song.negativePrompt || '');
+    await randomSleep(300, 600);
+    if (stopRequested) return false;
   }
 
   // ── Заполнение Lyrics ──────────────────────────────────────────────────────

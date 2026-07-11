@@ -186,62 +186,88 @@ extractBtn.addEventListener('click', async () => {
   }
 
   try {
+    // Функция выполняется в контексте страницы (chrome.scripting).
+    // Должна быть async — нужен await для ensureMoreOptionsOpen().
     const [result] = await chrome.scripting.executeScript({
       target: { tabId: tab.id },
-      func: () => {
+      func: async () => {
+        // ── Поиск полей ───────────────────────────────────────────────────────
         function findTitle() {
-          return Array.from(document.querySelectorAll('input')).find(el =>
+          return Array.from(document.querySelectorAll('input')).find((el) =>
             /song title/i.test(el.placeholder)
           ) || null;
         }
         function findStyles() {
           const byMaxLength = document.querySelector('textarea[maxlength="1000"]');
           if (byMaxLength) return byMaxLength;
-          return Array.from(document.querySelectorAll('input, textarea')).find(el =>
+          return Array.from(document.querySelectorAll('input, textarea')).find((el) =>
             /style of music/i.test(el.placeholder) || /^style/i.test(el.placeholder)
           ) || null;
         }
         function findLyrics() {
-          // Приоритет 1: Новый Lexical Editor (contenteditable div)
+          // Приоритет 1: Новый Lexical Editor (contenteditable div, Suno июль 2025+)
           const lexical = document.querySelector('div[data-lexical-editor="true"]');
           if (lexical) return lexical;
-          // Fallback: старый textarea
+          // Fallback: старый textarea по data-testid
           const byTestId = document.querySelector('textarea[data-testid="lyrics-textarea"]');
           if (byTestId) return byTestId;
-          return Array.from(document.querySelectorAll('textarea')).find(el =>
+          return Array.from(document.querySelectorAll('textarea')).find((el) =>
             /lyrics|instrumental/i.test(el.placeholder)
           ) || null;
         }
+        function findNegativePrompt() {
+          // Поле «Exclude styles» находится в панели «More Options»
+          return Array.from(document.querySelectorAll('input')).find((el) =>
+            /exclude styles/i.test(el.placeholder)
+          ) || null;
+        }
 
-        const titleEl = findTitle();
-        const stylesEl = findStyles();
-        const lyricsEl = findLyrics();
+        // ── Раскрываем «More Options» если свёрнута ───────────────────────────
+        async function ensureMoreOptionsOpen() {
+          const btn = Array.from(document.querySelectorAll('[role="button"]')).find((el) =>
+            /more options/i.test(el.textContent)
+          );
+          if (!btn || btn.getAttribute('aria-expanded') === 'true') return;
+          btn.click();
+          // Ждём завершения анимации раскрытия
+          await new Promise((resolve) => setTimeout(resolve, 300));
+        }
+
+        await ensureMoreOptionsOpen();
+
+        // ── Чтение значений ───────────────────────────────────────────────────
+        const titleEl          = findTitle();
+        const stylesEl         = findStyles();
+        const lyricsEl         = findLyrics();
+        const negativePromptEl = findNegativePrompt();
 
         return {
-          songTitle: titleEl ? titleEl.value.trim() : '',
-          styles: stylesEl ? stylesEl.value.trim() : '',
+          songTitle:      titleEl          ? titleEl.value.trim()          : '',
+          styles:         stylesEl         ? stylesEl.value.trim()         : '',
+          negativePrompt: negativePromptEl ? negativePromptEl.value.trim() : '',
           // Для Lexical (contenteditable) читаем innerText, для старого textarea — .value
           lyrics: lyricsEl
             ? (lyricsEl.contentEditable === 'true' ? lyricsEl.innerText.trim() : lyricsEl.value.trim())
-            : ''
+            : '',
         };
-      }
+      },
     });
 
-      const raw = result.result;
+    const raw = result.result;
 
-      const data = {
-        songTitle: (raw.songTitle || '').trim(),
-        styles:    (raw.styles || '').replace(/\s+/g, ' ').trim(),
-        lyrics:    (raw.lyrics || '').split('\n').map(l => l.trim()).join('\n').replace(/\n{3,}/g, '\n\n').trim(),
-      };
+    const data = {
+      songTitle:      (raw.songTitle      || '').trim(),
+      styles:         (raw.styles         || '').replace(/\s+/g, ' ').trim(),
+      negativePrompt: (raw.negativePrompt || '').replace(/\s+/g, ' ').trim(),
+      lyrics:         (raw.lyrics         || '').split('\n').map((l) => l.trim()).join('\n').replace(/\n{3,}/g, '\n\n').trim(),
+    };
 
-      if (!data.songTitle && !data.styles && !data.lyrics) {
-        setStatus('⚠️ Поля пусты — заполните их на странице', 'error');
-        return;
-      }
+    if (!data.songTitle && !data.styles && !data.lyrics && !data.negativePrompt) {
+      setStatus('⚠️ Поля пусты — заполните их на странице', 'error');
+      return;
+    }
 
-      const json = JSON.stringify([data], null, 2);
+    const json = JSON.stringify([data], null, 2);
     jsonInput.value = formatForDisplay(json);
     setStatus(`✅ Извлечено: "${data.songTitle || '(без названия)'}"`, 'success');
 
