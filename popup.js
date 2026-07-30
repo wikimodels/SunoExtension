@@ -19,6 +19,7 @@ const progressBar  = document.getElementById('progressBar');
 const progressWrap = document.getElementById('progressWrap');
 const uploadBtn    = document.getElementById('uploadBtn');
 const formatBtn    = document.getElementById('formatBtn');
+const setTitleBtn  = document.getElementById('setTitleBtn');
 const fileInput    = document.getElementById('fileInput');
 const fastModeCheckbox = document.getElementById('fastModeCheckbox');
 const extractBtn       = document.getElementById('extractBtn');
@@ -277,6 +278,114 @@ extractBtn.addEventListener('click', async () => {
     } catch (_) {}
   } catch (err) {
     setStatus(`❌ Ошибка извлечения: ${err.message}`, 'error');
+  }
+});
+
+// ─── Кнопка "Set Title" ──────────────────────────────────────────────────────
+
+setTitleBtn.addEventListener('click', async () => {
+  let tab;
+  try {
+    const [activeTab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
+    if (!activeTab || !activeTab.url || !activeTab.url.includes('suno.com')) {
+      setStatus('❌ Откройте вкладку suno.com/create', 'error');
+      return;
+    }
+    tab = activeTab;
+  } catch (err) {
+    setStatus(`❌ Не удалось получить вкладку: ${err.message}`, 'error');
+    return;
+  }
+
+  try {
+    const [result] = await chrome.scripting.executeScript({
+      target: { tabId: tab.id },
+      func: () => {
+        // 1. Ищем имя кавера (наиболее надежный способ - по атрибуту alt изображения кавера)
+        const img = document.querySelector('img[alt^="Cover art for "]');
+        let coverName = null;
+        if (img) {
+          coverName = img.getAttribute('alt').replace('Cover art for ', '').trim();
+        }
+
+        if (!coverName) {
+          return { error: 'Кавер не найден на странице' };
+        }
+
+        // Очистка имени: удаляем любые символы, кроме букв и цифр в самом начале
+        const cleanName = coverName.replace(/^[^a-zA-Zа-яА-ЯёЁ0-9]+/, '');
+
+        // 2. Устанавливаем в поле Song Title
+        function findTitleField() {
+          return Array.from(document.querySelectorAll('input')).find((el) =>
+            /song title/i.test(el.placeholder)
+          ) || null;
+        }
+
+        function setReactInputValue(element, value) {
+          const proto = Object.getPrototypeOf(element);
+          const descriptor = Object.getOwnPropertyDescriptor(proto, 'value');
+          if (descriptor && descriptor.set) {
+            descriptor.set.call(element, value);
+          } else {
+            element.value = value;
+          }
+          element.dispatchEvent(new Event('input', { bubbles: true }));
+          element.dispatchEvent(new Event('change', { bubbles: true }));
+        }
+
+        const titleField = findTitleField();
+        let updatedPage = false;
+        if (titleField) {
+          setReactInputValue(titleField, cleanName);
+          updatedPage = true;
+        }
+
+        return { coverName: cleanName, updatedPage };
+      },
+    });
+
+    const res = result.result;
+    if (res.error) {
+      setStatus(`❌ ${res.error}`, 'error');
+      return;
+    }
+
+    const cleanName = res.coverName;
+
+    // 3. Обновляем JSON, если он есть
+    let updatedJson = false;
+    const rawJson = jsonInput.value.trim();
+    if (rawJson) {
+      try {
+        const parsed = JSON.parse(normalizeToJSON(rawJson));
+        if (Array.isArray(parsed) && parsed.length > 0) {
+          parsed.forEach(song => {
+            song.songTitle = cleanName;
+          });
+          jsonInput.value = formatForDisplay(JSON.stringify(parsed));
+          updatedJson = true;
+        }
+      } catch (e) {
+        console.warn('JSON invalid, skip updating jsonInput');
+      }
+    }
+
+    let statusMsg = `✅ Title: "${cleanName}"`;
+    if (res.updatedPage && updatedJson) {
+      statusMsg += ' (UI + JSON)';
+    } else if (res.updatedPage) {
+      statusMsg += ' (только UI)';
+    } else if (updatedJson) {
+      statusMsg += ' (только JSON)';
+    } else {
+      statusMsg += ' (поля не обновлены)';
+    }
+    
+    setStatus(statusMsg, 'success');
+
+  } catch (err) {
+    setStatus(`❌ Ошибка: ${err.message}`, 'error');
   }
 });
 

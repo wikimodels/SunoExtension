@@ -141,11 +141,40 @@
       border-color: rgba(34, 197, 94, 0.25);
       color: #4ade80;
     }
-
     #extractBtn:hover {
       background: rgba(34, 197, 94, 0.1);
       border-color: rgba(34, 197, 94, 0.5);
       color: #6ee7a0;
+    }
+
+    #formatBtn {
+      border-color: rgba(192, 132, 252, 0.25);
+      color: #c084fc;
+    }
+    #formatBtn:hover {
+      background: rgba(192, 132, 252, 0.1);
+      border-color: rgba(192, 132, 252, 0.5);
+      color: #d8b4fe;
+    }
+
+    #setTitleBtn {
+      border-color: rgba(251, 146, 60, 0.25);
+      color: #fb923c;
+    }
+    #setTitleBtn:hover {
+      background: rgba(251, 146, 60, 0.1);
+      border-color: rgba(251, 146, 60, 0.5);
+      color: #fdba74;
+    }
+
+    #uploadBtn {
+      border-color: rgba(251, 113, 133, 0.25);
+      color: #fb7185;
+    }
+    #uploadBtn:hover {
+      background: rgba(251, 113, 133, 0.1);
+      border-color: rgba(251, 113, 133, 0.5);
+      color: #fda4af;
     }
 
     /* скрытый <input type=file> — кликается программно */
@@ -304,6 +333,7 @@
       <div class="toolbar">
         <button id="extractBtn" title="Извлечь данные из полей на странице"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><rect x="8" y="2" width="8" height="4" rx="1" ry="1"/></svg> Extract</button>
         <button id="formatBtn" title="Отформатировать JSON"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></svg> Format</button>
+        <button id="setTitleBtn" title="Взять имя кавера и установить как Title"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"></path><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"></path></svg> Set Title</button>
         <button id="uploadBtn" title="Загрузить .json файл"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg> File</button>
       </div>
       <input type="file" id="fileInput" accept=".json,application/json" />
@@ -321,7 +351,7 @@
 
     <div style="margin-bottom: 8px;">
       <label style="cursor: pointer; text-transform: none; display: flex; align-items: center; gap: 8px; color: #d4d4f0; letter-spacing: 0; font-size: 11px;">
-        <input type="checkbox" id="fastModeCheckbox" />
+        <input type="checkbox" id="fastModeCheckbox" checked />
         Скоростной режим (пачки по 10)
       </label>
     </div>
