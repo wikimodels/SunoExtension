@@ -61,22 +61,68 @@ function setReactInputValue(element, value) {
   element.dispatchEvent(new Event('change', { bubbles: true }));
 }
 
-/**
- * Вставляет текст в Lexical Editor (contenteditable div).
- * Lexical не использует .value — вместо этого он слушает нативные
- * команды редактирования через beforeinput/input события.
- * Алгоритм: фокус → выделить всё → вставить новый текст.
- *
- * @param {HTMLElement} element - contenteditable div с data-lexical-editor
- * @param {string} value        - Текст для вставки (\n как разделитель строк)
- */
-function setLexicalValue(element, value) {
+async function setLexicalValueAsync(element, value) {
   element.focus();
-  // Выделяем весь текущий контент редактора
-  document.execCommand('selectAll', false, null);
-  // Вставляем новый текст — Lexical перехватывает это через beforeinput
-  // и обновляет своё внутреннее состояние
-  document.execCommand('insertText', false, value);
+  
+  function selectAll() {
+    const selection = window.getSelection();
+    selection.removeAllRanges();
+    const range = document.createRange();
+    range.selectNodeContents(element);
+    selection.addRange(range);
+  }
+
+  // Сначала жестко очищаем поле
+  selectAll();
+  try { document.execCommand('delete'); } catch(e) {}
+  element.dispatchEvent(new KeyboardEvent('keydown', { key: 'Backspace', bubbles: true }));
+  
+  await new Promise(r => setTimeout(r, 100));
+  
+  if (element.innerText.trim() !== '') {
+     element.innerHTML = '<p class="lyrics-paragraph" dir="ltr"><br></p>';
+     element.dispatchEvent(new Event('input', { bubbles: true }));
+     await new Promise(r => setTimeout(r, 100));
+  }
+
+  if (!value) return;
+
+  // Теперь вставляем новое значение.
+  selectAll();
+
+  // Способ 1: Paste (DataTransfer)
+  const dt = new DataTransfer();
+  dt.setData('text/plain', value);
+  dt.setData('text/html', value.split('\n').map(line => `<p>${line}</p>`).join(''));
+  
+  element.dispatchEvent(new ClipboardEvent('paste', {
+    clipboardData: dt, bubbles: true, cancelable: true
+  }));
+
+  await new Promise(r => setTimeout(r, 100));
+  if (element.innerText.trim().length >= value.trim().length) return;
+
+  // Способ 2: InputEvent
+  element.dispatchEvent(new InputEvent('beforeinput', {
+    inputType: 'insertText', data: value, bubbles: true, cancelable: true
+  }));
+  
+  await new Promise(r => setTimeout(r, 100));
+  if (element.innerText.trim().length >= value.trim().length) return;
+
+  // Способ 3: execCommand
+  try { document.execCommand('insertText', false, value); } catch(e) {}
+  
+  await new Promise(r => setTimeout(r, 100));
+  if (element.innerText.trim().length >= value.trim().length) return;
+
+  // Способ 4: Прямое изменение DOM
+  const html = value.split('\n').map(line => 
+    `<p class="lyrics-paragraph" dir="ltr"><span data-lexical-text="true">${line}</span></p>`
+  ).join('');
+  element.innerHTML = html;
+  element.dispatchEvent(new Event('input', { bubbles: true }));
+  await new Promise(r => setTimeout(r, 100));
 }
 
 // ─── Поиск элементов на странице ─────────────────────────────────────────────
@@ -257,7 +303,21 @@ async function processSong(song, index, total) {
   await ensureMoreOptionsOpen();
   if (stopRequested) return false;
 
+  // ── Очистка всех полей перед заполнением ────────────────────────────────────
+  sendToPopup({ type: 'STATUS_UPDATE', text: `🧹 ${label} — очистка полей...`, state: 'running' });
+  setReactInputValue(titleEl, '');
+  setReactInputValue(styleEl, '');
+  
   const negativePromptEl = findNegativePromptField();
+  if (negativePromptEl) setReactInputValue(negativePromptEl, '');
+
+  if (lyricsEl.contentEditable !== 'true') {
+    setReactInputValue(lyricsEl, '');
+  }
+  
+  await randomSleep(300, 600);
+  if (stopRequested) return false;
+
   if (negativePromptEl) {
     sendToPopup({ type: 'STATUS_UPDATE', text: `🚫 ${label} — негативный промпт...`, state: 'running' });
     setReactInputValue(negativePromptEl, song.negativePrompt || '');
@@ -269,7 +329,7 @@ async function processSong(song, index, total) {
   sendToPopup({ type: 'STATUS_UPDATE', text: `✍️ ${label} — вставка текста...`, state: 'running' });
   // Определяем тип редактора: Lexical (contenteditable div) или старый textarea
   if (lyricsEl.contentEditable === 'true') {
-    setLexicalValue(lyricsEl, song.lyrics || '');
+    await setLexicalValueAsync(lyricsEl, song.lyrics || '');
   } else {
     setReactInputValue(lyricsEl, song.lyrics || '');
   }
