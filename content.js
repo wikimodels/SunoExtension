@@ -63,23 +63,25 @@ function setReactInputValue(element, value) {
 
 async function setLexicalValueAsync(element, value) {
   element.focus();
+  await new Promise(r => setTimeout(r, 50));
 
-  // ── Шаг 1: Очистка ──────────────────────────────────────────────────────────
-  // execCommand('selectAll') работает на уровне document — Lexical его видит.
-  // execCommand('insertText', false, '') атомарно заменяет весь контент
-  // пустой строкой через механизм beforeinput, который Lexical и слушает.
+  // ── Очистка + вставка одним выстрелом ────────────────────────────────────────
+  // Способ 1: selectAll + insertText(value) — именно так описано в
+  // SUNO_LYRICS_FIELD_BREAKING_CHANGE.md как единственно надёжный метод.
+  // selectAll выделяет весь контент, insertText(value) атомарно заменяет его.
+  // insertText('') Lexical игнорирует — поэтому очистку НЕ делаем отдельно.
   document.execCommand('selectAll', false, null);
-  document.execCommand('insertText', false, '');
-  await new Promise(r => setTimeout(r, 100));
+  try { document.execCommand('insertText', false, value || ''); } catch(e) {}
 
-  if (!value) return;
+  await new Promise(r => setTimeout(r, 150));
+  if (!value || element.innerText.trim().length >= value.trim().length) return;
 
-  // ── Шаг 2: Вставка нового текста ────────────────────────────────────────────
-  // Способ 1: Paste через DataTransfer (Lexical поддерживает clipboard paste)
+  // ── Способ 2: Paste через DataTransfer ────────────────────────────────────────
+  // selectAll перед paste гарантирует что вставка заменит, а не дополнит
+  document.execCommand('selectAll', false, null);
   const dt = new DataTransfer();
   dt.setData('text/plain', value);
   dt.setData('text/html', value.split('\n').map(line => `<p>${line || '<br>'}</p>`).join(''));
-
   element.dispatchEvent(new ClipboardEvent('paste', {
     clipboardData: dt, bubbles: true, cancelable: true,
   }));
@@ -87,7 +89,8 @@ async function setLexicalValueAsync(element, value) {
   await new Promise(r => setTimeout(r, 150));
   if (element.innerText.trim().length >= value.trim().length) return;
 
-  // Способ 2: InputEvent beforeinput (Lexical регистрирует обработчик именно на него)
+  // ── Способ 3: InputEvent beforeinput ──────────────────────────────────────────
+  document.execCommand('selectAll', false, null);
   element.dispatchEvent(new InputEvent('beforeinput', {
     inputType: 'insertText', data: value, bubbles: true, cancelable: true,
   }));
@@ -95,14 +98,7 @@ async function setLexicalValueAsync(element, value) {
   await new Promise(r => setTimeout(r, 150));
   if (element.innerText.trim().length >= value.trim().length) return;
 
-  // Способ 3: execCommand insertText (самый прямой — генерирует beforeinput нативно)
-  document.execCommand('selectAll', false, null);
-  try { document.execCommand('insertText', false, value); } catch(e) {}
-
-  await new Promise(r => setTimeout(r, 150));
-  if (element.innerText.trim().length >= value.trim().length) return;
-
-  // Способ 4: Прямое изменение DOM (последний резерв — Lexical может перезаписать)
+  // ── Способ 4: Прямое изменение DOM (последний резерв) ────────────────────────
   const html = value.split('\n').map(line =>
     `<p class="lyrics-paragraph" dir="ltr"><span data-lexical-text="true">${line || '<br>'}</span></p>`
   ).join('');
