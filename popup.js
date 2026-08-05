@@ -24,6 +24,7 @@ const fileInput    = document.getElementById('fileInput');
 const fastModeCheckbox = document.getElementById('fastModeCheckbox');
 const extractBtn       = document.getElementById('extractBtn');
 
+
 // ─── Форматирование JSON ──────────────────────────────────────────────────────
 
 /**
@@ -454,6 +455,7 @@ stopBtn.addEventListener('click', async () => {
   resetUI();
 });
 
+
 // ─── Приём сообщений от content.js ───────────────────────────────────────────
 
 chrome.runtime.onMessage.addListener((message) => {
@@ -480,6 +482,6 @@ chrome.runtime.onMessage.addListener((message) => {
     case 'GENERATION_ERROR':
       setStatus(`❌ Ошибка: ${message.text}`, 'error');
       resetUI();
-      break;
   }
 });
+
