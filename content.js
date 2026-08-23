@@ -14,6 +14,83 @@
 /** Флаг прерывания цикла (устанавливается командой STOP_GENERATION) */
 let stopRequested = false;
 
+// ─── Cloudflare Turnstile guard ───────────────────────────────────────────────
+
+/**
+ * Ищет видимый iframe проверки Cloudflare Turnstile.
+ * @returns {DOMRect|null} прямоугольник фрейма или null
+ */
+function findCfFrame() {
+  const frames = Array.from(document.querySelectorAll('iframe'))
+    .filter((f) => /challenges\.cloudflare\.com/.test(f.src || ''));
+  for (const f of frames) {
+    const r = f.getBoundingClientRect();
+    if (r.width < 10 || r.height < 10) continue;
+    const st = getComputedStyle(f);
+    if (st.display === 'none' || st.visibility === 'hidden') continue;
+    return r;
+  }
+  return null;
+}
+
+/**
+ * Один доверенный клик (через chrome.debugger в background.js) по чекбоксу.
+ * @returns {Promise<boolean>} дошёл ли клик
+ */
+function trustedClick(x, y) {
+  return new Promise((resolve) => {
+    try {
+      chrome.runtime.sendMessage({ action: 'TRUSTED_CLICK', x, y }, (ans) => {
+        void chrome.runtime.lastError;
+        resolve(!!(ans && ans.ok));
+      });
+    } catch (_) {
+      resolve(false);
+    }
+  });
+}
+
+/**
+ * Живёт, пока на странице висит Turnstile. Кликает «по-человечески»,
+ * если долго не проходит — просит решить вручную, но продолжает ждать.
+ * @param {string} label - метка текущего трека для статус-бара
+ * @returns {Promise<boolean>} false если пользователь нажал Стоп
+ */
+async function guardTurnstile(label) {
+  let attempts = 0;
+  let manualAsked = false;
+  while (findCfFrame()) {
+    if (stopRequested) return false;
+    attempts++;
+    if (attempts <= 8) {
+      sendToPopup({
+        type: 'STATUS_UPDATE',
+        text: `🛡️ ${label} — Cloudflare: жму «Verify» как живой (попытка ${attempts}/8)...`,
+        state: 'cooling',
+      });
+      const r = findCfFrame();
+      if (r) {
+        const x = Math.round(r.left + 22 + Math.random() * 10);
+        const y = Math.round(r.top + r.height / 2 + (Math.random() * 8 - 4));
+        await trustedClick(x, y);
+      }
+    } else if (!manualAsked) {
+      manualAsked = true;
+      sendToPopup({
+        type: 'STATUS_UPDATE',
+        text: `🛡️ ${label} — сам не прошёл. Реши капчу руками — я продолжу сам.`,
+        state: 'cooling',
+      });
+    }
+    await sleep(2800 + Math.random() * 1700);
+  }
+  if (attempts > 0) {
+    sendToPopup({ type: 'STATUS_UPDATE', text: `✅ ${label} — Cloudflare пройден, едем дальше`, state: 'running' });
+    await sleep(600);
+  }
+  return true;
+}
+
 // ─── Утилиты ──────────────────────────────────────────────────────────────────
 
 /**
@@ -234,6 +311,8 @@ async function processSong(song, index, total) {
 
   sendToPopup({ type: 'STATUS_UPDATE', text: `🎵 ${label} — поиск полей...`, state: 'running' });
 
+  if (!(await guardTurnstile(label))) return false;
+
   const lyricsEl  = findLyricsField();
   const styleEl   = findStyleField();
   const titleEl   = findTitleField();
@@ -302,6 +381,8 @@ async function processSong(song, index, total) {
   if (stopRequested) return false;
 
   // ── Create ─────────────────────────────────────────────────────────────────
+  if (!(await guardTurnstile(label))) return false;
+
   sendToPopup({ type: 'STATUS_UPDATE', text: `⏳ ${label} — ожидание кнопки...`, state: 'running' });
   const isEnabled = await waitForButtonEnabled(createBtn, 3000);
 
